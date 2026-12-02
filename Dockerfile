@@ -3,11 +3,9 @@
 # 阶段 1：pnpm + vite 构建
 FROM node:20-alpine AS builder
 WORKDIR /app
+RUN npm install -g pnpm@11.25.0
 
-# 关键改动：用 npm 直接装 pnpm，版本要与 lockfile 对齐
-RUN npm install -g pnpm@9
-
-COPY package.json pnpm-lock.yaml ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 RUN pnpm install --frozen-lockfile
 COPY . .
 RUN pnpm build

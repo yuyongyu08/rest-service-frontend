@@ -1,0 +1,9 @@
+.git
+.gitignore
+.joycode
+.vscode
+node_modules
+dist
+*.log
+Dockerfile
+.dockerignore
