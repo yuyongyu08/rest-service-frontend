@@ -1,0 +1,95 @@
+name: Frontend Build and Deploy to CVM
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      deploy_tag:
+        description: 要部署的镜像 tag（回滚时填历史 commit 号，必填）
+        required: true
+        type: string
+
+env:
+  IMAGE_NAME: rest-frontend
+  TCR_REGISTRY: ccr.ccs.tencentyun.com
+  TCR_NAMESPACE: rest-demo
+  CONTAINER_NAME: rest-frontend
+  DOCKER_NETWORK: app-net
+  APP_PORT: '80'
+  SSH_USER: ubuntu
+
+permissions:
+  contents: read
+
+jobs:
+  build-push-deploy:
+    name: Build, Push and Deploy Frontend
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        if: github.event_name == 'push'
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login TCR
+        if: github.event_name == 'push'
+        run: |
+          echo "${{ secrets.TCR_PASSWORD }}" | \
+            docker login $TCR_REGISTRY -u "${{ secrets.TCR_USERNAME }}" --password-stdin
+
+      - name: Build and push image
+        if: github.event_name == 'push'
+        run: |
+          IMAGE=$TCR_REGISTRY/$TCR_NAMESPACE/$IMAGE_NAME
+          docker buildx build \
+            --push \
+            --cache-from type=gha \
+            --cache-to type=gha,mode=max \
+            -t $IMAGE:$GITHUB_SHA \
+            -t $IMAGE:latest \
+            .
+
+      - name: Prepare SSH key
+        env:
+          CVM_HOST: ${{ secrets.CVM_HOST }}
+          CVM_SSH_KEY: ${{ secrets.CVM_SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$CVM_SSH_KEY" > ~/.ssh/id_rsa
+          chmod 600 ~/.ssh/id_rsa
+          ssh-keyscan -H "$CVM_HOST" >> ~/.ssh/known_hosts
+
+      - name: Pull and restart on CVM
+        env:
+          CVM_HOST: ${{ secrets.CVM_HOST }}
+          DEPLOY_TAG: ${{ github.event.inputs.deploy_tag || github.sha }}
+          IMAGE_REF: ccr.ccs.tencentyun.com/rest-demo/rest-frontend
+        run: |
+          FULL_IMAGE="$IMAGE_REF:$DEPLOY_TAG"
+          echo "即将部署的前端镜像：$FULL_IMAGE"
+          ssh "$SSH_USER@$CVM_HOST" bash -s -- "$FULL_IMAGE" "$CONTAINER_NAME" "$APP_PORT" "$DOCKER_NETWORK" <<'REMOTE'
+          set -euo pipefail
+          FULL_IMAGE="$1"
+          NAME="$2"
+          PORT="$3"
+          NET="$4"
+          case "$FULL_IMAGE" in
+            *:) echo "ERROR: 镜像 tag 为空，已中止，旧容器未改动" >&2; exit 1 ;;
+          esac
+          docker network inspect "$NET" >/dev/null 2>&1 || docker network create "$NET"
+          docker pull "$FULL_IMAGE"
+          docker rm -f "$NAME" >/dev/null 2>&1 || true
+          docker run -d --name "$NAME" --restart unless-stopped \
+            --network "$NET" \
+            -p "$PORT:80" \
+            --memory=256m \
+            "$FULL_IMAGE"
+          sleep 3
+          docker ps --filter "name=$NAME" --format '{{.Status}}'
+          docker image prune -f
+          REMOTE
