@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 # 阶段 1：pnpm + vite 构建
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 WORKDIR /app
 RUN npm install -g pnpm@11.25.0
 
