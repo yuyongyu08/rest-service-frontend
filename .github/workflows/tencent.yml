@@ -77,5 +77,5 @@ jobs:
         run: |
           echo "id_len=${#COS_SECRET_ID} key_len=${#COS_SECRET_KEY}" [ -n "$COS_SECRET_ID" ] && [ -n "$COS_SECRET_KEY" ] || { echo "secrets 为空或名称不匹配"; exit 1; }
           ./coscli config add -b "$BUCKET" -r "$BUCKET_REGION"
-          ./coscli sync "./$DIST_DIR/" "cos://$BUCKET/" -i "$COS_SECRET_ID" -k "$COS_SECRET_KEY"
+          ./coscli sync "./$DIST_DIR/" "cos://$BUCKET/" -r -i "$COS_SECRET_ID" -k "$COS_SECRET_KEY"
           ./coscli ls "cos://$BUCKET/" -i "$COS_SECRET_ID" -k "$COS_SECRET_KEY" | head -20
