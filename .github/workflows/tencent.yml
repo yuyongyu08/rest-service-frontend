@@ -76,5 +76,5 @@ jobs:
           COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
         run: |
           ./coscli config add -b "$BUCKET" -r "$BUCKET_REGION"
-          ./coscli sync "./$DIST_DIR/" "cos://$BUCKET/"
+          ./coscli sync "./$DIST_DIR/" "cos://$BUCKET/" --recursive
           ./coscli ls "cos://$BUCKET/" | head -20
